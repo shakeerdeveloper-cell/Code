@@ -160,7 +160,6 @@
     </style>
 </head>
 <body>
-
     <div id="animation-overlay">
         <video id="intro-video" muted autoplay playsinline><source src="animation.mp4" type="video/mp4"></video>
     </div>
@@ -338,7 +337,8 @@
                             
                             <div id="upi-section" style="display: none; margin-left: 25px; margin-top: 10px;">
                                 <button id="upi-continue-btn" type="button" class="btn" style="padding: 8px 15px; font-size: 12px; border-color: var(--brand-orange); color: var(--brand-orange);" onclick="openUPIApp()">CONTINUE TO PAY</button>
-                                <div id="qr-container" style="display:none; margin-top:15px; text-align:center;"></div>
+                                <!-- QR CONTAINER ADDED HERE -->
+                                <div id="qr-container" style="display:none; text-align:center; margin-top:10px;"></div>
                                 
                                 <div id="utr-section" style="display: none; margin-top: 10px;">
                                     <input type="text" id="transaction-id" placeholder="Enter your UPI ID (e.g. name@okaxis)" style="margin-bottom: 10px; padding: 10px; font-size: 14px;">
@@ -404,52 +404,529 @@
 
     </div>
 
-    <script>
+          <script>
         const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby_IPgh1EYOPO5N6aesoJxBgf_YwvxJYw6LRtvBDmBPvMuqXIb0TMh-w0moDLjAceVebA/exec"; 
+        
         window.storeProducts = []; let cart = []; let currentProductViewing = null; let selectedSize = null; let paymentCheckInterval; 
 
-        document.addEventListener("DOMContentLoaded", () => {
-            fetchStoreData();
-            document.getElementById("menu-toggle").addEventListener("click", () => document.getElementById("sidebar").classList.add("open"));
-            document.getElementById("sidebar-overlay").addEventListener("click", () => document.getElementById("sidebar").classList.remove("open"));
-        });
-
-        async function fetchStoreData() {
-            const res = await fetch(SCRIPT_URL); const data = await res.json();
-            window.storeProducts = data.products.map((p, i) => ({...p, id: i}));
-            renderSectionProducts('Home', 'dynamic-home-grid');
+        // QR CODE GENERATION METHOD INTEGRATED
+        function openUPIApp() {
+            const state = document.getElementById('order-state').value;
+            if (state === '') { showToast("Please select your State"); return; }
+            
+            const orderTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0).toFixed(2);
+            const upiID = "shakeer082008-1@okaxis"; 
+            
+            const upiLink = `upi://pay?pa=${upiID}&pn=ScorpionStore&am=${orderTotal}&cu=INR&tr=ORDER_${Date.now()}`;
+            const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiLink)}`;
+            
+            const container = document.getElementById('qr-container');
+            container.style.display = 'block';
+            container.innerHTML = `
+                <img src="${qrUrl}" style="background:white; padding:5px; border-radius:4px;"><br>
+                <a href="${qrUrl}" download="payment_qr.png" class="btn" style="text-decoration:none; margin-top:10px; display:inline-block;">DOWNLOAD QR</a>
+            `;
+            document.getElementById('upi-continue-btn').style.display = 'none';
+            document.getElementById('utr-section').style.display = 'block';
         }
 
-        function renderSectionProducts(s, c) { document.getElementById(c).innerHTML = window.storeProducts.filter(p => p.Section === s).map(p => `<div class="item-card" onclick="openProductDetail(${p.id})"><img src="${p.Image}"><h3>${p.Name}</h3><p class="price">₹${p.Price}</p></div>`).join(''); }
-
-        function openProductDetail(id, isDirectLoad = false) {
-            currentProductViewing = window.storeProducts.find(p => p.id === id);
-            document.getElementById('detail-title').innerText = currentProductViewing.Name;
-            document.getElementById('detail-price').innerText = `₹${currentProductViewing.Price}`;
-            switchTab('product-detail');
-        }
-
+        // ... REST OF YOUR EXISTING FUNCTIONS ...
+        
         function handlePaymentSelection() {
             const method = document.querySelector('input[name="payment_method"]:checked').value;
             document.getElementById('upi-section').style.display = method === 'upi' ? 'block' : 'none';
             document.getElementById('cod-section').style.display = method === 'cod' ? 'block' : 'none';
         }
 
+        // Add the rest of your original functions here (openProductDetail, finalizeOrder, switchTab, etc.)
+        // ...
+              async function fetchStoreData() {
+            document.getElementById('loading-spinner').style.display = 'block';
+            try {
+                const response = await fetch(SCRIPT_URL);
+                const data = await response.json();
+                document.getElementById('loading-spinner').style.display = 'none';
+                
+                if(data.banner) renderBanner(data.banner);
+                if(data.categories) renderCategories(data.categories);
+                if(data.products) {
+                    data.products.forEach((p, index) => p.id = index);
+                    window.storeProducts = data.products; 
+                    renderSectionProducts('Home', 'dynamic-home-grid');
+                    renderSectionProducts('Best Seller', 'bestsellers-grid');
+                    renderSectionProducts('Sale', 'sales-grid');
+                    
+                    // ==========================================
+                    // NEW: READ URL AND OPEN DIRECTLY
+                    // ==========================================
+                    const urlParams = new URLSearchParams(window.location.search);
+                    if (urlParams.has('p')) {
+                        openProductDetail(parseInt(urlParams.get('p')), true);
+                    } else if (window.location.hash) {
+                        const tab = window.location.hash.substring(1);
+        if(document.getElementById(tab + '-view')) {
+                            switchTab(tab, true);
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error("Error:", error);
+                document.getElementById('loading-spinner').innerHTML = "<p>Error loading data.</p>";
+            }
+        }
+
+        function generateProductCard(prod) { return `<div class="item-card" onclick="openProductDetail(${prod.id})"><img src="${prod.Image}"><h3>${prod.Name}</h3><p class="price">₹${prod.Price}</p></div>`; }
+        
+        function renderBanner(bannerData) {
+            if (!bannerData || bannerData.length === 0) return;
+            const banner = bannerData[0]; 
+            const bannerDiv = document.getElementById('dynamic-banner');
+            bannerDiv.style.backgroundImage = `url('${banner.ImageURL}')`;
+            bannerDiv.innerHTML = `<div class="banner-content"><h2>${banner.Heading}</h2><p>${banner.Subheading}</p><button class="btn-shop" onclick="switchTab('categories')">SHOP NOW</button></div>`;
+        }
+
+        function renderCategories(categoriesData) {
+            const grid = document.getElementById("dynamic-categories-grid");
+            grid.innerHTML = "";
+            categoriesData.forEach(cat => { grid.innerHTML += `<div class="item-card" onclick="openCategoryProducts('${cat.Name}')"><img src="${cat.Image}"><h3>${cat.Name}</h3></div>`; });
+        }
+
+        function renderSectionProducts(sectionName, containerId) { document.getElementById(containerId).innerHTML = window.storeProducts.filter(p => p.Section === sectionName).map(generateProductCard).join(''); }
+
+        function openCategoryProducts(categoryName) {
+            switchTab('category-products');
+            document.getElementById('dynamic-category-title').innerText = categoryName;
+            document.getElementById("dynamic-products-grid").innerHTML = window.storeProducts.filter(p => p.Category && p.Category.toLowerCase() === categoryName.toLowerCase()).map(generateProductCard).join('');
+        }
+
+        function performSearch() {
+            const query = document.getElementById('search-input').value.toLowerCase();
+            const grid = document.getElementById('search-results-grid');
+            if (query.trim() === "") { grid.innerHTML = ""; return; }
+            grid.innerHTML = window.storeProducts.filter(p => (p.Name && p.Name.toLowerCase().includes(query)) || (p.Keywords && p.Keywords.toLowerCase().includes(query))).map(generateProductCard).join('');
+        }
+        
+        function openProductDetail(id, isDirectLoad = false) {
+            const prod = window.storeProducts.find(p => p.id === id);
+            if(!prod) return;
+            currentProductViewing = prod;
+            selectedSize = null; 
+            
+            let imagesHTML = `<img src="${prod.Image}">`;
+            if (prod.ExtraImages) {
+                const extraImgUrls = prod.ExtraImages.split(',');
+                extraImgUrls.forEach(url => { if(url.trim() !== "") imagesHTML += `<img src="${url.trim()}">`; });
+            }
+            document.getElementById('detail-slider').innerHTML = imagesHTML;
+            document.getElementById('detail-title').innerText = prod.Name;
+            document.getElementById('detail-price').innerText = `₹${prod.Price}`;
+            document.getElementById('detail-desc').innerText = prod.Description || "No description available.";
+            
+            const sizesContainer = document.getElementById('detail-sizes');
+            sizesContainer.innerHTML = "";
+            if (prod.Sizes) {
+                const sizesArray = prod.Sizes.split(',');
+                sizesArray.forEach(size => {
+                    const s = size.trim();
+                    if(s !== "") sizesContainer.innerHTML += `<div class="size-btn" onclick="selectSize(this, '${s}')">${s}</div>`;
+                });
+            } else {
+                sizesContainer.innerHTML = "<p style='color:var(--text-muted)'>One Size Fits All</p>";
+                selectedSize = "OS"; 
+            }
+
+            // ==========================================
+            // FIX: Create an exact, clean URL string
+            // ==========================================
+            if (!isDirectLoad) {
+                const cleanUrl = window.location.origin + window.location.pathname + '?p=' + id;
+                window.history.pushState({ tab: 'product-detail', id: id }, '', cleanUrl);
+            }
+
+            switchTab('product-detail', true);
+            window.scrollTo(0, 0);
+        }
+
+        function selectSize(element, size) {
+            document.querySelectorAll('.size-btn').forEach(btn => btn.classList.remove('active'));
+            element.classList.add('active');
+            selectedSize = size;
+        }
+
+        function addToCart() {
+            if (!currentProductViewing) return;
+            if (currentProductViewing.Sizes && !selectedSize) { alert("Please select a size first!"); return; }
+
+            const existingIndex = cart.findIndex(item => item.id === currentProductViewing.id && item.size === (selectedSize || "OS"));
+            if (existingIndex > -1) {
+                cart[existingIndex].quantity += 1;
+            } else {
+                cart.push({ id: currentProductViewing.id, name: currentProductViewing.Name, price: parseFloat(currentProductViewing.Price), image: currentProductViewing.Image, size: selectedSize || "OS", quantity: 1 });
+            }
+            updateCartUI();
+            showToast("Added to Cart!");
+        }
+
+        function buyNow() { addToCart(); renderBillScreen(); }
+
+        function updateCartUI() {
+            const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
+            document.getElementById('cart-count').innerText = totalItems;
+            const container = document.getElementById('cart-items-container');
+            const proceedBtn = document.getElementById('btn-proceed-checkout');
+            
+            if(cart.length === 0) {
+                container.innerHTML = "<p style='text-align:center; color:var(--text-muted); padding: 40px 0;'>Your cart is empty.</p>";
+                proceedBtn.style.display = "none"; return;
+            }
+
+            proceedBtn.style.display = "block";
+            container.innerHTML = "";
+            cart.forEach((item, index) => {
+                container.innerHTML += `<div class="cart-item"><img src="${item.image}"><div class="cart-details"><h4>${item.name}</h4><p>Size: ${item.size}</p><p>Quantity: ${item.quantity}</p><div class="cart-price">₹${(item.price * item.quantity).toFixed(2)}</div></div><div class="remove-btn" onclick="removeFromCart(${index})"><i class="fas fa-trash"></i></div></div>`;
+            });
+        }
+
+        function removeFromCart(index) { cart.splice(index, 1); updateCartUI(); }
+
+        function renderBillScreen() {
+            if(cart.length === 0) return;
+            const container = document.getElementById('bill-items-container');
+            container.innerHTML = "";
+            let itemTotal = 0;
+
+            cart.forEach((item, index) => {
+                itemTotal += (item.price * item.quantity);
+                container.innerHTML += `<div class="cart-item"><img src="${item.image}"><div class="cart-details"><h4>${item.name}</h4><p>Size: ${item.size}</p><div class="cart-price">₹${(item.price * item.quantity).toFixed(2)}</div><div class="qty-controls"><button class="qty-btn" onclick="updateBillQuantity(${index}, -1)">-</button><span class="qty-value">${item.quantity}</span><button class="qty-btn" onclick="updateBillQuantity(${index}, 1)">+</button></div></div></div>`;
+            });
+
+            document.getElementById('bill-item-total').innerText = `₹${itemTotal.toFixed(2)}`;
+            document.getElementById('bill-final-total').innerText = `₹${itemTotal.toFixed(2)}`; 
+            switchTab('checkout-bill');
+            window.scrollTo(0,0);
+        }
+
+        function updateBillQuantity(index, change) {
+            cart[index].quantity += change;
+            if (cart[index].quantity < 1) cart.splice(index, 1); 
+            updateCartUI();
+            if (cart.length === 0) { switchTab('cart'); } else { renderBillScreen(); }
+        }
+
+        function goToCheckoutInfo() {
+            const userName = localStorage.getItem("scorpion_user_name");
+            if (!userName) {
+                alert("Please Log In or Sign Up first to place an order.");
+                openAuth('login'); return;
+            }
+            document.querySelectorAll('.checkout-step').forEach(el => el.classList.remove('active'));
+            document.getElementById('step-1').classList.add('active');
+            document.getElementById('order-name').value = userName || '';
+            document.getElementById('step-tracker').innerText = "Step 1 of 4";
+            switchTab('checkout-info');
+            window.scrollTo(0,0);
+        }
+
+        function nextCheckoutStep(stepNumber) {
+            if(stepNumber === 2 && document.getElementById('order-name').value.trim() === '') return showToast("Please enter your name");
+            if(stepNumber === 3 && document.getElementById('order-mobile').value.trim() === '') return showToast("Please enter mobile number");
+            if(stepNumber === 4 && (document.getElementById('order-door').value.trim() === '' || document.getElementById('order-pincode').value.trim() === '')) return showToast("Please fill address details");
+
+            document.querySelectorAll('.checkout-step').forEach(el => el.classList.remove('active'));
+            document.getElementById(`step-${stepNumber}`).classList.add('active');
+            document.getElementById('step-tracker').innerText = `Step ${stepNumber} of 4`;
+        }
+
+        // --- PAYMENT LOGIC START ---
+        function handlePaymentSelection() {
+            const selectedMethodEl = document.querySelector('input[name="payment_method"]:checked');
+            if(!selectedMethodEl) return;
+            const selectedMethod = selectedMethodEl.value;
+            const placeOrderBtn = document.getElementById('place-order-btn');
+            const upiSection = document.getElementById('upi-section');
+            const codSection = document.getElementById('cod-section');
+
+            if (selectedMethod === 'cod') {
+                codSection.style.display = 'block';
+                upiSection.style.display = 'none';
+                placeOrderBtn.disabled = false; 
+            } else if (selectedMethod === 'upi') {
+                upiSection.style.display = 'block';
+                codSection.style.display = 'none';
+                const isWaitSymbolVisible = document.getElementById('upi-wait-symbol').style.color === 'rgb(40, 167, 69)'; 
+                placeOrderBtn.disabled = !isWaitSymbolVisible; 
+            }
+        }
+
         function openUPIApp() {
-            const total = cart.reduce((s, i) => s + (i.price * i.quantity), 0).toFixed(2);
-            const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(`upi://pay?pa=shakeer082008-1@okaxis&am=${total}`)}`;
-            const container = document.getElementById('qr-container');
-            container.style.display = 'block';
-            container.innerHTML = `<img src="${qrUrl}"><br><a href="${qrUrl}" download="qr.png" class="btn">DOWNLOAD QR</a>`;
+            const state = document.getElementById('order-state').value;
+            if (state === '') { showToast("Please select your State before paying"); return; }
+            
+            const orderTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0).toFixed(2);
+            const upiID = "shakeer082008-1@okaxis"; // UPDATE YOUR UPI ID HERE
+
+            window.location.href = `upi://pay?pa=${upiID}&pn=ScorpionStore&am=${orderTotal}&cu=INR`;
+            
+            document.getElementById('upi-continue-btn').style.display = 'none';
             document.getElementById('utr-section').style.display = 'block';
         }
 
-        function switchTab(t) {
-            document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active-view'));
-            document.getElementById(t + '-view').classList.add('active-view');
+        function submitUPI() {
+            const upiId = document.getElementById('transaction-id').value;
+            
+            if(upiId.trim() === "" || !upiId.includes("@")) {
+                showToast("Please enter a valid UPI ID (e.g., name@bank)."); return;
+            }
+
+            const orderTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0).toFixed(2);
+            
+            document.getElementById('utr-section').style.display = 'none';
+            const waitSymbol = document.getElementById('upi-wait-symbol');
+            waitSymbol.style.display = 'block';
+            waitSymbol.style.color = '#f0ad4e';
+            waitSymbol.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Awaiting automatic bank verification...';
+
+            const formData = new FormData();
+            formData.append("action", "submitUPI");
+            formData.append("upi_id", upiId);
+            formData.append("amount", orderTotal);
+
+            fetch(SCRIPT_URL, {
+                method: "POST",
+                body: new URLSearchParams(formData)
+            }).then(() => {
+                paymentCheckInterval = setInterval(() => checkPaymentStatus(upiId), 2000);
+            });
         }
-        
-        function showToast(m) { alert(m); }
+
+        function checkPaymentStatus(upiId) {
+            const formData = new FormData();
+            formData.append("action", "checkPaymentStatus");
+            formData.append("upi_id", upiId);
+
+            fetch(SCRIPT_URL, {
+                method: "POST",
+                body: new URLSearchParams(formData)
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.paymentStatus === "Confirmed" || data.paymentStatus === "confirmed") {
+                    clearInterval(paymentCheckInterval); 
+                    const waitSymbol = document.getElementById('upi-wait-symbol');
+                    waitSymbol.style.color = '#28a745';
+                    waitSymbol.innerHTML = '<i class="fas fa-check-circle"></i> Payment Verified Automatically! You can place order.';
+                    document.getElementById('place-order-btn').disabled = false;
+                }
+            })
+            .catch(err => console.log("Checking..."));
+        }
+
+        function finalizeOrder(event) {
+            const state = document.getElementById('order-state').value;
+            if (state === '') return showToast("Please select your State");
+
+            const selectedMethodEl = document.querySelector('input[name="payment_method"]:checked');
+            if (!selectedMethodEl) return showToast("Please select a payment method");
+            const selectedMethod = selectedMethodEl.value;
+
+            const name = document.getElementById('order-name').value;
+            const mobile = document.getElementById('order-mobile').value;
+            const door = document.getElementById('order-door').value;
+            const street = document.getElementById('order-street').value;
+            const district = document.getElementById('order-district').value;
+            const pincode = document.getElementById('order-pincode').value;
+            const fullAddress = `${door}, ${street}, ${district}, ${state} - ${pincode}`;
+
+            let orderTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+            
+            let paymentNote = "";
+            if (selectedMethod === 'cod') {
+                orderTotal += 50; 
+                paymentNote = `[COD - Includes 50 charge]`;
+            } else if (selectedMethod === 'upi') {
+                const upi = document.getElementById('transaction-id').value;
+                paymentNote = `[Paid via UPI ID: ${upi}]`;
+            }
+            orderTotal = orderTotal.toFixed(2);
+
+            const itemsString = cart.map(item => `${item.quantity}x ${item.name} (Size: ${item.size})`).join(" | ") + " " + paymentNote;
+
+            const formData = new FormData();
+            formData.append("action", "placeOrder");
+            formData.append("name", name);
+            formData.append("mobile", mobile);
+            formData.append("address", fullAddress);
+            formData.append("items", itemsString);
+            formData.append("total", orderTotal);
+
+            const btn = event.target;
+            const originalText = btn.innerText;
+            btn.innerText = "PROCESSING...";
+            btn.disabled = true;
+
+            const MACRODROID_URL = "https://trigger.macrodroid.com/76dc1502-7795-4b78-9fec-b67ae2edf5dd/new_order";
+            fetch(MACRODROID_URL, { mode: 'no-cors' }).catch(err => console.log(err));
+
+            fetch(SCRIPT_URL, {
+                method: "POST",
+                body: new URLSearchParams(formData)
+            })
+            .then(res => res.json())
+            .then(data => {
+                if(data.status === "Success") {
+                    alert("Order Placed Successfully!\n\nYour premium clothing is on the way. The store admin has been notified.");
+                    cart = []; 
+                    updateCartUI();
+                    document.querySelectorAll('.checkout-step input, .checkout-step select').forEach(input => input.value = '');
+                    document.querySelectorAll('input[name="payment_method"]').forEach(radio => radio.checked = false);
+                    document.getElementById('upi-section').style.display = 'none';
+                    document.getElementById('cod-section').style.display = 'none';
+                    document.getElementById('upi-continue-btn').style.display = 'inline-block';
+                    document.getElementById('utr-section').style.display = 'none';
+                    document.getElementById('upi-wait-symbol').style.display = 'none';
+                    document.getElementById('transaction-id').value = '';
+
+                    switchTab('home');
+                } else {
+                    alert("Database Error: " + (data.message || "Unknown error"));
+                }
+            })
+            .catch(err => {
+                console.error("Order Error:", err);
+                alert("Network error. Please try again.");
+            })
+            .finally(() => {
+                btn.innerText = originalText;
+                btn.disabled = false;
+            });
+        }
+        // --- PAYMENT LOGIC END ---
+
+        function openAuth(type) { document.getElementById("auth-modal").style.display = "flex"; switchAuth(type); }
+        function closeAuth() { document.getElementById("auth-modal").style.display = "none"; }
+        function switchAuth(type) {
+            document.getElementById("login-form").style.display = type === 'login' ? 'block' : 'none';
+            document.getElementById("signup-form").style.display = type === 'signup' ? 'block' : 'none';
+            document.getElementById("login-msg").innerText = ""; document.getElementById("signup-msg").innerText = "";
+        }
+
+        function handleAuth(event, action) {
+            event.preventDefault();
+            const form = event.target;
+            const btn = form.querySelector("button");
+            const msgDiv = document.getElementById(`${action}-msg`);
+            
+            btn.innerText = "Processing...";
+            const formData = new FormData(form);
+            formData.append("action", action);
+            
+            fetch(SCRIPT_URL, { method: "POST", body: new URLSearchParams(formData) })
+            .then(res => res.json()).then(data => {
+                if(data.status === "Success") {
+                    localStorage.setItem("scorpion_user_name", data.name);
+                    localStorage.setItem("scorpion_user_email", data.email); 
+                    updateUIForUser(); closeAuth(); form.reset();
+                    if(document.getElementById('account-view').classList.contains('active-view')) switchTab('account'); 
+                } else { msgDiv.innerText = data.message; }
+                btn.innerText = action === 'login' ? 'LOG IN' : 'SIGN UP';
+            }).catch(err => { msgDiv.innerText = "Connection error."; btn.innerText = action === 'login' ? 'LOG IN' : 'SIGN UP'; });
+        }
+
+        function updateUIForUser() {
+            const userName = localStorage.getItem("scorpion_user_name");
+            const userEmail = localStorage.getItem("scorpion_user_email");
+            const authControls = document.getElementById("sidebar-auth-controls");
+            const greeting = document.getElementById("sidebar-greeting");
+            const accountArea = document.getElementById("account-content-area");
+            
+            if(userName) {
+                greeting.innerHTML = `WELCOME BACK,<br><span style="color:#f39c12">${userName.toUpperCase()}</span>`;
+                if(authControls) authControls.style.display = "none";
+                accountArea.innerHTML = `<div class="account-card"><i class="fas fa-user-circle account-icon"></i><h3 class="account-name">${userName}</h3><p class="account-email">${userEmail || "No email provided"}</p><button class="logout-btn" onclick="logout()">LOG OUT</button></div>`;
+            } else {
+                greeting.innerHTML = `WELCOME TO<br>SCORPION`;
+                if(authControls) authControls.style.display = "flex";
+                accountArea.innerHTML = `<div style="text-align:center; padding: 40px 0;"><i class="fas fa-lock" style="font-size: 40px; color: var(--text-muted); margin-bottom: 20px;"></i><h3>Please log in to view your account</h3><button class="login-prompt-btn" onclick="openAuth('login')">LOG IN OR SIGN UP</button></div>`;
+            }
+        }
+
+        function logout() { localStorage.removeItem("scorpion_user_name"); localStorage.removeItem("scorpion_user_email"); updateUIForUser(); switchTab('home'); }
+
+        function openOrderStatus() {
+            const userEmail = localStorage.getItem("scorpion_user_email");
+            if (!userEmail) { alert("Please log in to view your orders."); openAuth('login'); return; }
+            switchTab('order-status'); fetchUserOrders(userEmail);
+        }
+
+        function fetchUserOrders(email) {
+            const container = document.getElementById('orders-container');
+            container.innerHTML = `<div style="text-align:center; padding: 40px; color: var(--brand-orange);"><i class="fas fa-spinner fa-spin fa-2x"></i><p>Loading orders...</p></div>`;
+
+            const formData = new FormData();
+            formData.append("action", "getOrders");
+            formData.append("email", email);
+
+            fetch(SCRIPT_URL, { method: "POST", body: new URLSearchParams(formData) })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === "Success" && data.orders && data.orders.length > 0) { renderOrders(data.orders); } 
+                else { container.innerHTML = "<p style='text-align:center; color:var(--text-muted); padding: 40px 0;'>No orders found.</p>"; }
+            }).catch(err => { container.innerHTML = "<p style='text-align:center; color:#ff6b6b;'>Network error. Could not fetch orders.</p>"; });
+        }
+
+        function renderOrders(orders) {
+            const container = document.getElementById('orders-container');
+            container.innerHTML = "";
+
+            orders.reverse().forEach((order, index) => {
+                const statusLvl = parseInt(order.statusLevel) || 1; 
+                const progressWidth = ((statusLvl - 1) / 3) * 100;
+                container.innerHTML += `<div class="order-card" onclick="toggleOrderDetails('order-details-${index}')"><div class="order-card-header"><div><div class="order-id">Order #${order.orderId || 'Pending'}</div><div class="order-date">${order.date || ''}</div></div><div style="font-weight:bold; color:var(--text-light);">₹${order.total || '0.00'}</div></div><div id="order-details-${index}" class="order-details"><p style="font-size:12px; color:var(--text-muted); margin-bottom: 20px;"><strong>Items:</strong> ${order.items || 'N/A'}</p><div class="timeline"><div class="timeline-bg-line"></div><div class="timeline-progress-line" style="width: ${progressWidth}%;"></div><div class="timeline-step ${statusLvl >= 1 ? 'completed' : ''}"><div class="dot"><i class="fas fa-check"></i></div><div class="timeline-label">In-Transit</div></div><div class="timeline-step ${statusLvl >= 2 ? 'completed' : ''}"><div class="dot"><i class="fas fa-check"></i></div><div class="timeline-label">Reached<br>Destination</div></div><div class="timeline-step ${statusLvl >= 3 ? 'completed' : ''}"><div class="dot"><i class="fas fa-check"></i></div><div class="timeline-label">Out for<br>Delivery</div></div><div class="timeline-step ${statusLvl >= 4 ? 'completed' : ''}"><div class="dot"><i class="fas fa-check"></i></div><div class="timeline-label">Delivered</div></div></div></div></div>`;
+            });
+        }
+
+        function toggleOrderDetails(id) { const detailsDiv = document.getElementById(id); detailsDiv.style.display = (detailsDiv.style.display === "block") ? "none" : "block"; }
+
+        function showToast(msg) { const toast = document.getElementById("toast"); toast.innerText = msg; toast.className = "show"; setTimeout(() => { toast.className = toast.className.replace("show", ""); }, 3000); }
+
+        function hideAllViews() {
+            document.querySelectorAll('.view-section').forEach(v => v.classList.remove('active-view'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+        }
+
+        function switchTab(tabName, isPopState = false) {
+            if(document.querySelector('.active-view')) {
+                const currentId = document.querySelector('.active-view').id.replace('-view', '');
+                if(currentId !== 'product-detail' && currentId !== 'checkout-info' && currentId !== 'checkout-bill') { previousView = currentId; }
+            }
+            hideAllViews();
+            
+            // ==========================================
+            // FIX: Purge query string entirely when changing tabs
+            // ==========================================
+            if (!isPopState) { 
+                if (tabName !== 'product-detail') {
+                    const cleanUrl = window.location.origin + window.location.pathname + '#' + tabName;
+                    window.history.pushState({ tab: tabName }, '', cleanUrl); 
+                }
+            }
+
+            document.getElementById(tabName + '-view').classList.add('active-view');
+            const mainBottomNav = document.getElementById('main-bottom-nav');
+            const productActionBar = document.getElementById('product-action-bar');
+            
+            if(tabName === 'product-detail') { mainBottomNav.style.display = 'none'; productActionBar.style.display = 'flex'; } 
+            else if(tabName === 'checkout-bill' || tabName === 'checkout-info') { mainBottomNav.style.display = 'none'; productActionBar.style.display = 'none'; } 
+            else { mainBottomNav.style.display = 'flex'; productActionBar.style.display = 'none'; const navIcon = document.getElementById('nav-' + tabName); if (navIcon) navIcon.classList.add('active'); }
+
+            const sidebar = document.getElementById("sidebar");
+            if(sidebar.classList.contains("open")) { sidebar.classList.remove("open"); document.getElementById("sidebar-overlay").style.opacity = "0"; setTimeout(() => document.getElementById("sidebar-overlay").style.display = "none", 300); }
+        }
+
+        function goBackToPrevious() { window.history.back(); }
     </script>
 </body>
-  </html>
+</html>
+    </script>
+</body>
+</html>                                                                                                          
