@@ -160,6 +160,7 @@
     </style>
 </head>
 <body>
+
     <div id="animation-overlay">
         <video id="intro-video" muted autoplay playsinline><source src="animation.mp4" type="video/mp4"></video>
     </div>
@@ -326,9 +327,11 @@
                         <option value="West Bengal">West Bengal</option>
                     </select>
 
+                    <!-- PAYMENT SELECTION SECTION -->
                     <div style="margin-top: 20px; border: 1px solid var(--border-color); padding: 15px; border-radius: 4px; background: var(--bg-dark);">
                         <h3 style="margin-top: 0; font-size: 16px; color: var(--brand-orange); text-transform: uppercase;">Select Payment Method</h3>
                         
+                        <!-- UPI -->
                         <div style="margin-bottom: 15px;">
                             <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-light); font-size: 14px;">
                                 <input type="radio" name="payment_method" value="upi" onchange="handlePaymentSelection()"> 
@@ -336,13 +339,14 @@
                             </label>
                             
                             <div id="upi-section" style="display: none; margin-left: 25px; margin-top: 10px;">
+                                <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 10px;">After payment, enter your exact UPI ID so we can verify the transaction automatically.</p>
                                 <button id="upi-continue-btn" type="button" class="btn" style="padding: 8px 15px; font-size: 12px; border-color: var(--brand-orange); color: var(--brand-orange);" onclick="openUPIApp()">CONTINUE TO PAY</button>
-                                <!-- QR CONTAINER ADDED HERE -->
-                                <div id="qr-container" style="display:none; text-align:center; margin-top:10px;"></div>
+                                
+                                <div id="qr-container" style="display:none; text-align:center; margin-top:15px;"></div>
                                 
                                 <div id="utr-section" style="display: none; margin-top: 10px;">
                                     <input type="text" id="transaction-id" placeholder="Enter your UPI ID (e.g. name@okaxis)" style="margin-bottom: 10px; padding: 10px; font-size: 14px;">
-                                    <button type="button" class="btn" style="padding: 8px 15px; font-size: 12px; border-color: var(--brand-orange); color: var(--brand-orange);" onclick="submitUPI()">VERIFY PAYMENT</button>
+                                    <button type="button" class="btn" style="padding: 8px 15px; font-size: 12px; border-color: var(--brand-orange); color: var(--brand-orange);" onclick="submitUPI()">SUBMIT UPI ID</button>
                                 </div>
                                 
                                 <div id="upi-wait-symbol" style="display: none; color: #f0ad4e; font-size: 12px; margin-top: 10px;">
@@ -353,6 +357,7 @@
                         
                         <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 15px 0;">
                         
+                        <!-- COD -->
                         <div>
                             <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-light); font-size: 14px;">
                                 <input type="radio" name="payment_method" value="cod" onchange="handlePaymentSelection()"> 
@@ -363,6 +368,8 @@
                             </div>
                         </div>
                     </div>
+                    <!-- END PAYMENT SELECTION SECTION -->
+
                     <button class="checkout-btn" id="place-order-btn" disabled onclick="finalizeOrder(event)">PLACE ORDER</button>
                 </div>
             </div>
@@ -404,43 +411,72 @@
 
     </div>
 
-          <script>
+    <script>
+        // ==========================================
+        // PASTE YOUR GOOGLE APPS SCRIPT URL HERE
+        // ==========================================
         const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby_IPgh1EYOPO5N6aesoJxBgf_YwvxJYw6LRtvBDmBPvMuqXIb0TMh-w0moDLjAceVebA/exec"; 
         
-        window.storeProducts = []; let cart = []; let currentProductViewing = null; let selectedSize = null; let paymentCheckInterval; 
+        window.storeProducts = []; 
+        let cart = [];
+        let currentProductViewing = null;
+        let selectedSize = null;
+        let previousView = 'home';
+        let paymentCheckInterval; 
 
-        // QR CODE GENERATION METHOD INTEGRATED
-        function openUPIApp() {
-            const state = document.getElementById('order-state').value;
-            if (state === '') { showToast("Please select your State"); return; }
-            
-            const orderTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0).toFixed(2);
-            const upiID = "shakeer082008-1@okaxis"; 
-            
-            const upiLink = `upi://pay?pa=${upiID}&pn=ScorpionStore&am=${orderTotal}&cu=INR&tr=ORDER_${Date.now()}`;
-            const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiLink)}`;
-            
-            const container = document.getElementById('qr-container');
-            container.style.display = 'block';
-            container.innerHTML = `
-                <img src="${qrUrl}" style="background:white; padding:5px; border-radius:4px;"><br>
-                <a href="${qrUrl}" download="payment_qr.png" class="btn" style="text-decoration:none; margin-top:10px; display:inline-block;">DOWNLOAD QR</a>
-            `;
-            document.getElementById('upi-continue-btn').style.display = 'none';
-            document.getElementById('utr-section').style.display = 'block';
-        }
+        document.addEventListener("DOMContentLoaded", () => {
+            const video = document.getElementById("intro-video");
+            const overlay = document.getElementById("animation-overlay");
+            const mainContent = document.getElementById("main-content");
+            const showStore = () => {
+                overlay.style.opacity = "0"; 
+                setTimeout(() => { overlay.style.display = "none"; mainContent.style.display = "block"; setTimeout(() => mainContent.style.opacity = "1", 50); }, 600); 
+            };
+            if(video) {
+                video.addEventListener("ended", showStore); 
+                video.addEventListener("error", showStore);
+            } else {
+                showStore();
+            }
 
-        // ... REST OF YOUR EXISTING FUNCTIONS ...
-        
-        function handlePaymentSelection() {
-            const method = document.querySelector('input[name="payment_method"]:checked').value;
-            document.getElementById('upi-section').style.display = method === 'upi' ? 'block' : 'none';
-            document.getElementById('cod-section').style.display = method === 'cod' ? 'block' : 'none';
-        }
+            const sidebar = document.getElementById("sidebar");
+            const sidebarOverlay = document.getElementById("sidebar-overlay");
+            document.getElementById("menu-toggle").addEventListener("click", () => { sidebar.classList.add("open"); sidebarOverlay.style.display = "block"; setTimeout(() => sidebarOverlay.style.opacity = "1", 10); });
+            sidebarOverlay.addEventListener("click", () => { sidebar.classList.remove("open"); sidebarOverlay.style.opacity = "0"; setTimeout(() => sidebarOverlay.style.display = "none", 300); });
 
-        // Add the rest of your original functions here (openProductDetail, finalizeOrder, switchTab, etc.)
-        // ...
-              async function fetchStoreData() {
+            updateUIForUser(); 
+
+            // ==========================================
+            // FIX: DO NOT WIPE THE URL ON LOAD
+            // Save whatever URL the user landed on safely
+            // ==========================================
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.has('p')) {
+                window.history.replaceState({ tab: 'product-detail', id: parseInt(urlParams.get('p')) }, '', window.location.href);
+            } else if (window.location.hash) {
+                window.history.replaceState({ tab: window.location.hash.substring(1) }, '', window.location.href);
+            } else {
+                window.history.replaceState({ tab: 'home' }, '', window.location.href);
+            }
+
+            // Android Back Button Listener
+            window.addEventListener('popstate', (event) => {
+                if (event.state && event.state.tab) {
+                    if (event.state.tab === 'product-detail' && event.state.id !== undefined) {
+                        openProductDetail(event.state.id, true);
+                    } else {
+                        switchTab(event.state.tab, true); 
+                    }
+                } else {
+                    switchTab('home', true);
+                }
+            });
+
+            // Start fetching data after routing logic is setup
+            fetchStoreData();
+        });
+
+        async function fetchStoreData() {
             document.getElementById('loading-spinner').style.display = 'block';
             try {
                 const response = await fetch(SCRIPT_URL);
@@ -464,7 +500,7 @@
                         openProductDetail(parseInt(urlParams.get('p')), true);
                     } else if (window.location.hash) {
                         const tab = window.location.hash.substring(1);
-        if(document.getElementById(tab + '-view')) {
+                        if(document.getElementById(tab + '-view')) {
                             switchTab(tab, true);
                         }
                     }
@@ -475,7 +511,7 @@
             }
         }
 
-        function generateProductCard(prod) { return `<div class="item-card" onclick="openProductDetail(${prod.id})"><img src="${prod.Image}"><h3>${prod.Name}</h3><p class="price">₹${prod.Price}</p></div>`; }
+          function generateProductCard(prod) { return `<div class="item-card" onclick="openProductDetail(${prod.id})"><img src="${prod.Image}"><h3>${prod.Name}</h3><p class="price">₹${prod.Price}</p></div>`; }
         
         function renderBanner(bannerData) {
             if (!bannerData || bannerData.length === 0) return;
@@ -665,8 +701,17 @@
             const orderTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0).toFixed(2);
             const upiID = "shakeer082008-1@okaxis"; // UPDATE YOUR UPI ID HERE
 
-            window.location.href = `upi://pay?pa=${upiID}&pn=ScorpionStore&am=${orderTotal}&cu=INR`;
-            
+            const upiLink = `upi://pay?pa=${upiID}&pn=ScorpionStore&am=${orderTotal}&cu=INR&tr=ORDER_${Date.now()}`;
+            const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(upiLink)}`;
+
+            const container = document.getElementById('qr-container');
+            container.style.display = 'block';
+            container.innerHTML = `
+                <img src="${qrUrl}" style="background:white; padding:10px; border-radius:4px; margin-bottom:10px; max-width: 100%;">
+                <br>
+                <a href="${qrUrl}" download="payment_qr.png" class="btn" style="padding: 8px 15px; font-size: 12px; border-color: var(--brand-orange); color: var(--brand-orange); text-decoration: none; display: inline-block;">DOWNLOAD QR CODE</a>
+            `;
+
             document.getElementById('upi-continue-btn').style.display = 'none';
             document.getElementById('utr-section').style.display = 'block';
         }
@@ -926,7 +971,4 @@
         function goBackToPrevious() { window.history.back(); }
     </script>
 </body>
-</html>
-    </script>
-</body>
-</html>                                                                                                          
+</html>            
