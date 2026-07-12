@@ -699,7 +699,7 @@
             if (state === '') { showToast("Please select your State before paying"); return; }
             
             const orderTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0).toFixed(2);
-            const upiID = "shakeer082008-1@okaxis"; // UPDATE YOUR UPI ID HERE
+            const upiID = "shakeer082008@okaxis"; // UPDATE YOUR UPI ID HERE
 
             const upiLink = `upi://pay?pa=${upiID}&pn=ScorpionStore&am=${orderTotal}&cu=INR&tr=ORDER_${Date.now()}`;
             const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(upiLink)}`;
